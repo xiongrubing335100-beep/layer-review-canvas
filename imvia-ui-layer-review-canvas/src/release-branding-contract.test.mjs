@@ -99,15 +99,15 @@ test('package and plugin metadata credit Qingmu', async () => {
   assert.equal(packageLock.packages[''].license, packageJson.license);
   assert.equal(packageLock.packages[''].engines.node, packageJson.engines.node);
   assert.equal(packageJson.repository.type, 'git');
-  assert.equal(packageJson.repository.url, 'https://github.com/xiongrubing335100-beep/imvia-layer-review-canvas.git');
-  assert.equal(packageJson.homepage, 'https://github.com/xiongrubing335100-beep/imvia-layer-review-canvas#readme');
+  assert.equal(packageJson.repository.url, 'https://github.com/xiongrubing335100-beep/layer-review-canvas.git');
+  assert.equal(packageJson.homepage, 'https://github.com/xiongrubing335100-beep/layer-review-canvas#readme');
   assert.equal(plugin.author.name, '青木');
   assert.equal(plugin.author.url, authorUrl);
   assert.equal(plugin.interface.developerName, '青木');
   assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
-  assert.equal(plugin.homepage, 'https://github.com/xiongrubing335100-beep/imvia-layer-review-canvas');
-  assert.equal(plugin.repository, 'https://github.com/xiongrubing335100-beep/imvia-layer-review-canvas');
-  assert.equal(plugin.interface.websiteURL, 'https://github.com/xiongrubing335100-beep/imvia-layer-review-canvas');
+  assert.equal(plugin.homepage, 'https://github.com/xiongrubing335100-beep/layer-review-canvas');
+  assert.equal(plugin.repository, 'https://github.com/xiongrubing335100-beep/layer-review-canvas');
+  assert.equal(plugin.interface.websiteURL, 'https://github.com/xiongrubing335100-beep/layer-review-canvas');
 });
 
 const copyrightLine = 'Imvia Layer © 2026 青木';
@@ -205,7 +205,7 @@ test('package scripts retain only their declared workflow and no lifecycle hooks
 test('public install docs explain the managed hashed Python runtime and its uninstall lifecycle', () => {
   for (const document of [rootReadme, appReadme, releaseGuide]) {
     assert.match(document, /\.python-runtime/);
-    assert.match(document, /requirements-rmbg\.lock/);
+    assert.match(document, /requirements-pixels\.lock/);
     assert.match(document, /--require-hashes/);
     assert.match(document, /npm run uninstall:codex-plugin/);
   }
@@ -306,8 +306,8 @@ test('pixel generation, composition, and direct-download paths contain no author
 });
 
 test('public docs expose the final install path and author license', () => {
-  assert.match(rootReadme, /git clone https:\/\/github\.com\/xiongrubing335100-beep\/imvia-layer-review-canvas\.git/);
-  assert.match(rootReadme, /cd imvia-layer-review-canvas\/imvia-ui-layer-review-canvas/);
+  assert.match(rootReadme, /git clone (?:--branch [^ ]+ )?https:\/\/github\.com\/xiongrubing335100-beep\/layer-review-canvas\.git/);
+  assert.match(rootReadme, /cd layer-review-canvas\/imvia-ui-layer-review-canvas/);
   assert.match(rootReadme, /npm run setup/);
   assert.match(rootReadme, /个人非商业使用免费/);
   assert.match(rootReadme, /商业使用需事先取得付费授权/);
@@ -333,7 +333,7 @@ test('the distributed license and notice preserve the author terms', () => {
 
 test('application documentation preserves the final Imvia distribution terms', () => {
   for (const document of [appReadme, releaseGuide]) {
-    assert.match(document, /https:\/\/github\.com\/xiongrubing335100-beep\/imvia-layer-review-canvas/);
+    assert.match(document, /https:\/\/github\.com\/xiongrubing335100-beep\/layer-review-canvas/);
     assert.match(document, /imvia-ui-layer-review-canvas/);
     assert.doesNotMatch(document, /MIT License|<你的 GitHub 仓库地址>/);
     assert.match(document, new RegExp(`\\[青木\\]\\(${authorUrl.replaceAll('.', '\\.')}\\)`));

@@ -58,7 +58,7 @@ test('source-faithful repair uses native transparency and one fixed-coordinate m
     assert.equal(manifest.route, 'reconstruct');
     assert.equal(manifest.maximumImagegenCalls, 1);
     assert.equal(manifest.rawCoordinateSpace, 'reference_canvas');
-    assert.equal(manifest.nativeRgbaRequirements.version, 3);
+    assert.equal(manifest.nativeRgbaRequirements.version, 4);
     assert.equal(manifest.semanticRequirements, undefined);
     assert.equal(JSON.parse(await readFile(manifest.mappingPath)).sampling, 'area_reduce_linear_enlarge_premultiplied');
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -74,7 +74,7 @@ test('ordinary default split uses local repair but disabling background removal 
     updateSnapshotBinding(f);
     const normal = await prepareV2Item({...f,outputRoot:path.join(root,'normal')});
     assert.equal(normal.maskProvider,'native_rgba');
-    assert.equal(normal.nativeRgbaRequirements.version,3);
+    assert.equal(normal.nativeRgbaRequirements.version,4);
     assert.equal(normal.maximumImagegenCalls,2);
     assert.equal(normal.snapshot.strategy.localRepairPolicy,'scoped_once_v1');
     f.snapshot.strategy.removeBackground = false;
@@ -85,7 +85,7 @@ test('ordinary default split uses local repair but disabling background removal 
     f.snapshot.strategy = {...defaultLayerStrategy('subject'),fidelityPolicy:'strict_source'};
     updateSnapshotBinding(f);
     const strict = await prepareV2Item({...f,outputRoot:path.join(root,'strict')});
-    assert.equal(strict.maskProvider,'bria');
+    assert.equal(strict.maskProvider,'native_rgba');
   } finally { await rm(root,{recursive:true,force:true}); }
 });
 
@@ -119,7 +119,7 @@ test('matte reference downsampling preserves thin foreground and background cove
     }
     const crop = readPosterPngBytes(await readFile(manifest.selectedCropPath));
     assert.deepEqual(Buffer.from(crop.pixels), rgba, 'sampling the reference must not edit the source crop');
-    assert.equal(manifest.maskProvider, 'imagegen_matte');
+    assert.equal(manifest.maskProvider, 'native_rgba');
     assert.equal(manifest.maximumImagegenCalls, 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -141,17 +141,17 @@ test('prepares an immutable far-from-origin extraction manifest without moving p
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('routes h5 explicitly and grants one matte call only to opted-in text and brand UI extraction', async () => {
+test('routes h5 categories through one native RGBA call without implicit repair budget', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'v2-routes-'));
   try {
     const f = fixture({ category: 'text', removeBackground: true }); const sourcePath = path.join(root, 'source.png');
     await writeFile(sourcePath, f.sourceBytes); f.source.path = sourcePath; f.snapshot.source.path = sourcePath; f.document.source.path = sourcePath; updateSnapshotBinding(f);
     f.document.mode = 'h5';
     const textManifest = await prepareV2Item({ ...f, outputRoot: path.join(root, 'text') });
-    assert.equal(textManifest.mode, 'h5'); assert.equal(textManifest.route, 'extract_mask');
-    assert.equal(textManifest.maskProvider, 'imagegen_matte'); assert.equal(textManifest.maximumImagegenCalls, 1);
-    assert.equal(textManifest.semanticRequirements?.version, 1);
-    assert.equal(textManifest.semanticRequirements?.coordinateSpace, 'selected_region_pixels');
+    assert.equal(textManifest.mode, 'h5'); assert.equal(textManifest.route, 'reconstruct');
+    assert.equal(textManifest.maskProvider, 'native_rgba'); assert.equal(textManifest.maximumImagegenCalls, 1);
+    assert.equal(textManifest.nativeRgbaRequirements.version, 4);
+    assert.equal(textManifest.semanticRequirements, undefined);
     const mapping = JSON.parse(await readFile(textManifest.mappingPath, 'utf8'));
     const reference = readPosterPngBytes(await readFile(textManifest.referencePath));
     assert.deepEqual({ width: reference.width, height: reference.height }, { width: 1536, height: 1024 });
@@ -162,11 +162,11 @@ test('routes h5 explicitly and grants one matte call only to opted-in text and b
     assert.ok(mapping.contentRegion.y + mapping.contentRegion.height <= 963);
     f.snapshot.processingCategory = 'subject'; updateSnapshotBinding(f);
     const subjectManifest = await prepareV2Item({ ...f, outputRoot: path.join(root, 'subject') });
-    assert.equal(subjectManifest.maskProvider, 'bria'); assert.equal(subjectManifest.maximumImagegenCalls, 0);
+    assert.equal(subjectManifest.maskProvider, 'native_rgba'); assert.equal(subjectManifest.maximumImagegenCalls, 1);
     f.snapshot.strategy.operation = 'reconstruct'; updateSnapshotBinding(f);
     const repairManifest = await prepareV2Item({ ...f, outputRoot: path.join(root, 'repair') });
     assert.equal(repairManifest.route, 'reconstruct'); assert.equal(repairManifest.maximumImagegenCalls, 1);
-    assert.equal(repairManifest.rawCoordinateSpace, 'selected_region');
+    assert.equal(repairManifest.rawCoordinateSpace, 'reference_canvas');
     f.snapshot.strategy.removeBackground = false; updateSnapshotBinding(f);
     const backgroundManifest = await prepareV2Item({ ...f, outputRoot: path.join(root, 'background-repair') });
     assert.equal(backgroundManifest.rawCoordinateSpace, 'reference_canvas');
@@ -202,4 +202,26 @@ test('local repair instructions are combined in the persisted manifest and choos
     assert.equal(persisted.regionInstructions[0].referenceAnchors.length, 3);
     assert.equal(persisted.snapshot.strategy.repairPaths[0].requirements, '移除昵称，补全蓝色底板');
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('all new transparent splits use native RGBA, including strict source and reconstruction', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'v2-native-all-'));
+  try {
+    const f = fixture({ removeBackground: true });
+    f.source.path = path.join(root,'source.png'); await writeFile(f.source.path,f.sourceBytes);
+    for (const category of ['text','brand_ui','subject','decoration_prop','effect','background']) {
+      for (const operation of ['extract','reconstruct']) {
+        f.snapshot.processingCategory=category; f.snapshot.strategy.operation=operation;
+        updateSnapshotBinding(f);
+        const m=await prepareV2Item({...f,outputRoot:path.join(root,category,operation)});
+        assert.equal(m.maskProvider,'native_rgba');
+        assert.equal(m.nativeRgbaRequirements.version,4);
+        assert.equal(m.rawCoordinateSpace,'reference_canvas');
+        assert.equal(m.maximumImagegenCalls,1);
+      }
+    }
+    f.snapshot.strategy.fidelityPolicy='strict_source'; updateSnapshotBinding(f);
+    const m=await prepareV2Item({...f,outputRoot:path.join(root,'strict')});
+    assert.equal(m.nativeRgbaRequirements.rgbPolicy,'strict_source');
+  } finally { await rm(root,{recursive:true,force:true}); }
 });

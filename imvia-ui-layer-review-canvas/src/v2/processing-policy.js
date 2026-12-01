@@ -16,7 +16,7 @@ export async function currentProcessingPolicy() {
   const [processors, itemContract] = await Promise.all([
     Promise.all(files.map(file => readFile(new URL(file, import.meta.url)))), readFile(contract),
   ]);
-  return { version: 7, processorSha256: digest(JSON.stringify(processors.map(digest))),
+  return { version: 8, processorSha256: digest(JSON.stringify(processors.map(digest))),
     itemContractPath: fileURLToPath(contract), itemContractSha256: digest(itemContract) };
 }
 

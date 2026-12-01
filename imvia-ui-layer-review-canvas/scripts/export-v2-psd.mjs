@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,8 +58,10 @@ async function main() {
   const runtime = JSON.parse(await readFile(runtimePath, 'utf8'));
   if (!runtime.python?.command || !Array.isArray(runtime.python.args)) throw new Error('MANAGED_PYTHON_RUNTIME_MISSING');
   await mkdir(path.dirname(output), { recursive: true });
+  const staging = await mkdtemp(path.join(path.dirname(output), '.psd-export-'));
+  try {
   const layers = [];
-  for (let index = 0; index < candidates.length; index += 1) layers.push(await readPngInRoot(root, candidates[index].pngPath, candidates[index], index, runtime.python, path.dirname(output)));
+  for (let index = 0; index < candidates.length; index += 1) layers.push(await readPngInRoot(root, candidates[index].pngPath, candidates[index], index, runtime.python, staging));
   const composite = composeNormal({ width: snapshot.width, height: snapshot.height, layers });
   const bytes = encodePsd({ width: snapshot.width, height: snapshot.height, layers, composite, availableMemory });
   const inspected = inspectPsd(bytes, { availableMemory });
@@ -75,6 +77,7 @@ async function main() {
   process.stdout.write(JSON.stringify({ exportId: snapshot.exportId, documentId: snapshot.documentId,
     documentRevision: snapshot.documentRevision, width: snapshot.width, height: snapshot.height,
     layerCount: layers.length, sha256: digest(bytes), bytes: bytes.length, background: 'transparent' }));
+  } finally { await rm(staging, {recursive:true,force:true}); }
 }
 
 main().catch(error => { process.stderr.write(`${error.code || 'PSD_EXPORT_FAILED'}: ${error.message}\n`); process.exitCode = 1; });

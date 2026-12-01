@@ -60,6 +60,9 @@ async function fixture(t, realText = false) {
   manifest.processingPolicy = { version: 2, processorSha256: 'old', itemContractSha256: 'old' };
   // Model the actual historical contract, not new semantic requirements merely
   // inherited from the current fixture preparer. Migration must not invent them.
+  Object.assign(manifest,{route:'extract_mask',maskProvider:'imagegen_matte',maximumImagegenCalls:1});
+  delete manifest.nativeRgbaRequirements;
+  delete manifest.scopedRepairRequirements;
   delete manifest.semanticRequirements;
   const manifestPath = path.join(root, 'attempts', 'attempt', 'manifest.json'); await writeFile(manifestPath, JSON.stringify(manifest));
   return { root, api, document, old, raw, rawPath, manifestPath };

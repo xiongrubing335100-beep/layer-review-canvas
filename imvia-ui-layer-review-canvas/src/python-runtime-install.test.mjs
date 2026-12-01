@@ -82,9 +82,9 @@ if (args[0] === '-c' && args[1].includes('pythonCacheTag')) {
   if (delay > 0) setTimeout(() => {}, delay);
 } else if (args[0] === '-c' && args[1].includes('importlib.metadata.distribution')) {
   process.stdout.write('locked distributions verified\\n');
-} else if (args[0] === '-c' && args[1].includes('rembg')) {
-  if (process.env.FAKE_REMBG_FAIL === '1') {
-    process.stderr.write('Traceback (most recent call last):\\r\\n  File "fake-rembg.py", line 1\\r\\nImportError: simulated rembg import failure\\r\\n');
+} else if (args[0] === '-c' && args[1].includes('import PIL')) {
+  if (process.env.FAKE_PIXEL_RUNTIME_FAIL === '1') {
+    process.stderr.write('Traceback (most recent call last):\\r\\n  File "fake-pixels.py", line 1\\r\\nImportError: simulated pixel import failure\\r\\n');
     process.exitCode = 8;
   } else {
     process.stdout.write('2.0.69\\n');
@@ -134,10 +134,10 @@ test('temporary executable fixtures never alias a live source file', async (t) =
 
 async function writeTestRequirements(repositoryRoot, version = '2.0.69') {
   await mkdir(repositoryRoot, { recursive: true });
-  await writeFile(path.join(repositoryRoot, 'requirements-rmbg.txt'), `rembg[cpu]==${version}\n`);
-  await writeFile(path.join(repositoryRoot, 'requirements-rmbg.lock'), [
+  await writeFile(path.join(repositoryRoot, 'requirements-pixels.txt'), `pillow==${version}\n`);
+  await writeFile(path.join(repositoryRoot, 'requirements-pixels.lock'), [
     '# universal hashed test lock',
-    `rembg==${version} \\`,
+    `pillow==${version} \\`,
     `    --hash=sha256:${'a'.repeat(64)}`,
     '',
   ].join('\n'));
@@ -300,7 +300,7 @@ test('standalone plugin install records durable Python and Node runtimes when pa
   const nodeResult = run(expectedNode, ['--version']);
   assert.equal(nodeResult.status, 0, nodeResult.stderr || nodeResult.stdout);
 
-  const importResult = run(runtime.python.command, [...runtime.python.args, '-c', 'import rembg'], {
+  const importResult = run(runtime.python.command, [...runtime.python.args, '-c', 'import PIL, numpy, scipy, cv2, skimage, packaging'], {
     env: { ...process.env, ...cachePythonEnvironment },
   });
   assert.equal(importResult.status, 0, importResult.stderr || importResult.stdout);
@@ -323,7 +323,7 @@ test('standalone plugin install records durable Python and Node runtimes when pa
   assert.ok(pipInstall);
   assert.equal(pipInstall.args.includes('--require-hashes'), true);
   assert.equal(pipInstall.args.includes('--only-binary=:all:'), true);
-  assert.equal(pipInstall.args.at(-1), path.join(root, 'requirements-rmbg.lock'));
+  assert.equal(pipInstall.args.at(-1), path.join(root, 'requirements-pixels.lock'));
   assert.equal(calls.some(({ args }) => args[0] === '-c' && args[1].includes('importlib.metadata.distribution')), true);
 
   await rm(expectedPython);
@@ -346,11 +346,12 @@ test('standalone plugin install records durable Python and Node runtimes when pa
 });
 
 test('the managed runtime installs from a committed universal hashed lock', async () => {
-  const lockPath = path.join(root, 'requirements-rmbg.lock');
+  const lockPath = path.join(root, 'requirements-pixels.lock');
   const exists = await access(lockPath).then(() => true, () => false);
-  assert.equal(exists, true, 'requirements-rmbg.lock must be committed');
+  assert.equal(exists, true, 'requirements-pixels.lock must be committed');
   const lock = await readFile(lockPath, 'utf8');
-  assert.match(lock, /rembg==2\.0\.69/);
+  assert.match(lock, /^pillow==/m);
+  assert.doesNotMatch(lock, /^(?:rembg|onnxruntime)==/m);
   assert.match(lock, /--hash=sha256:[a-f0-9]{64}/);
   assert.match(lock, /universal/iu);
 });
@@ -391,8 +392,8 @@ test('Win32 injected filesystem and spawn publish, rollback, lock, and uninstall
   const outsideUnknown = 'C:\\Users\\Qing Mu\\plugins\\unknown-owner';
   await fileSystem.mkdir(repositoryRoot, { recursive: true });
   await fileSystem.mkdir(outsideUnknown, { recursive: true });
-  await fileSystem.writeFile(path.win32.join(repositoryRoot, 'requirements-rmbg.lock'), [
-    `rembg==2.0.69 ${'\\'}`,
+  await fileSystem.writeFile(path.win32.join(repositoryRoot, 'requirements-pixels.lock'), [
+    `pillow==2.0.69 ${'\\'}`,
     `    --hash=sha256:${'a'.repeat(64)}`,
     '',
   ].join('\n'));
@@ -415,7 +416,7 @@ test('Win32 injected filesystem and spawn publish, rollback, lock, and uninstall
           architecture: 'AMD64',
         }), stderr: '' };
       }
-      return { stdout: args[0] === '-c' && args[1].includes('rembg') ? '2.0.69\n' : '', stderr: '' };
+      return { stdout: args[0] === '-c' && args[1].includes('import PIL') ? '2.0.69\n' : '', stderr: '' };
     }
     throw fsError('ENOENT', command);
   };
@@ -440,8 +441,8 @@ test('Win32 injected filesystem and spawn publish, rollback, lock, and uninstall
   await assert.rejects(fileSystem.access(path.win32.join(pluginRoot, '.python-runtime.lock')), { code: 'ENOENT' });
 
   await fileSystem.writeFile(path.win32.join(runtimeRoot, 'old-runtime.txt'), 'keep');
-  await fileSystem.writeFile(path.win32.join(repositoryRoot, 'requirements-rmbg.lock'), [
-    `rembg==2.0.70 ${'\\'}`,
+  await fileSystem.writeFile(path.win32.join(repositoryRoot, 'requirements-pixels.lock'), [
+    `pillow==2.0.70 ${'\\'}`,
     `    --hash=sha256:${'b'.repeat(64)}`,
     '',
   ].join('\n'));
@@ -521,7 +522,7 @@ test('requirements hash updates are idempotent and failed rebuilds preserve the 
       platform: process.platform,
       nodeExecutable: process.execPath,
     }),
-    /RMBG 依赖安装失败.*simulated pip failure/,
+    /像素处理依赖安装失败.*simulated pip failure/,
   );
   assert.equal(await readFile(sentinelPath, 'utf8'), 'valid previous runtime');
 
@@ -537,7 +538,7 @@ test('requirements hash updates are idempotent and failed rebuilds preserve the 
   await assert.rejects(readFile(sentinelPath), { code: 'ENOENT' });
 });
 
-test('rembg verification and unsupported configured Python fail with actionable errors', async (t) => {
+test('pixel library verification and unsupported configured Python fail with actionable errors', async (t) => {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'imvia runtime errors-'));
   const repositoryRoot = path.join(temporaryRoot, 'repository');
   const pluginRoot = path.join(temporaryRoot, 'plugins', 'imvia-layer');
@@ -554,16 +555,16 @@ test('rembg verification and unsupported configured Python fail with actionable 
     pythonRuntime.ensurePersistentPythonRuntime({
       repositoryRoot,
       pluginRoot,
-      env: { ...process.env, ...fakePythonEnvironment, PYTHON: fakePython, FAKE_REMBG_FAIL: '1' },
+      env: { ...process.env, ...fakePythonEnvironment, PYTHON: fakePython, FAKE_PIXEL_RUNTIME_FAIL: '1' },
       platform: process.platform,
       nodeExecutable: process.execPath,
     }),
     (error) => {
       assert.match(
         error.message,
-        new RegExp(`^RMBG 依赖验证失败（${managedPythonPattern} 无法 import rembg）：`),
+        new RegExp(`^像素处理依赖验证失败（${managedPythonPattern} 无法导入像素处理库）：`),
       );
-      assert.match(error.message, /ImportError: simulated rembg import failure$/);
+      assert.match(error.message, /ImportError: simulated pixel import failure$/);
       return true;
     },
   );
@@ -594,7 +595,7 @@ test('model warmup output is safe on a Windows cp1252 console', () => {
   assert.equal(result.stdout.trim(), 'BRIA RMBG 2.0 (bria-rmbg) model ready');
 });
 
-test('setup installs dependencies and warms the model with the same durable runtime it registers', async (t) => {
+test('setup installs pixel dependencies without a model warmup', async (t) => {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'imvia setup path with spaces-'));
   const fakePython = fakePythonPath(path.join(temporaryRoot, 'Python Base'));
   const logPath = path.join(temporaryRoot, 'python-calls.log');
@@ -628,8 +629,7 @@ test('setup installs dependencies and warms the model with the same durable runt
   assert.equal(pipCalls.every(({ command }) => command !== fakePython), true);
   assert.equal(pipCalls.every(({ command }) => command.includes(`${path.sep}.python-runtime.staging-`)), true);
   const warmCalls = calls.filter(({ args }) => path.basename(args[0]) === 'warm-rmbg.py');
-  assert.equal(warmCalls.length, 1);
-  assert.equal(warmCalls[0].command, runtime.python.command);
+  assert.equal(warmCalls.length, 0);
 
   const hash = (contents) => createHash('sha256').update(contents).digest('hex');
   for (const relativePath of ['LICENSE', 'NOTICE.md', path.join('.codex-plugin', 'plugin.json')]) {

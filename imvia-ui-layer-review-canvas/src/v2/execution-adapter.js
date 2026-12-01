@@ -61,12 +61,13 @@ function routeFor(snapshot) {
   const { operation, removeBackground } = snapshot.strategy;
   if (!['extract', 'reconstruct'].includes(operation)) throw new Error('INVALID_OPERATION');
   if (operation === 'extract' && !removeBackground && !hasLocalRepairRequirements(snapshot)) return { route: 'extract_mask', maskProvider: 'selection', maximumImagegenCalls: 0, needsReference: false };
-  if (snapshot.strategy.fidelityPolicy === 'source_faithful_repair' && snapshot.processingCategory !== 'background') return { route: 'reconstruct', maskProvider: 'native_rgba', maximumImagegenCalls: snapshot.strategy.localRepairPolicy === 'scoped_once_v1' ? 2 : 1, needsReference: true };
-  if (operation === 'reconstruct' || hasLocalRepairRequirements(snapshot)) return { route: 'reconstruct', maskProvider: removeBackground ? 'bria' : 'generated_region', maximumImagegenCalls: 1, needsReference: true };
-  if (operation !== 'extract') throw new Error('INVALID_OPERATION');
-  if (!removeBackground) return { route: 'extract_mask', maskProvider: 'selection', maximumImagegenCalls: 0, needsReference: false };
-  if (['text', 'brand_ui'].includes(snapshot.processingCategory)) return { route: 'extract_mask', maskProvider: 'imagegen_matte', maximumImagegenCalls: 1, needsReference: true };
-  return { route: 'extract_mask', maskProvider: 'bria', maximumImagegenCalls: 0, needsReference: false };
+  // New tasks use the model's own alpha. Historical prepared manifests retain
+  // their frozen provider and are never silently migrated.
+  if (removeBackground || snapshot.strategy.fidelityPolicy === 'source_faithful_repair') {
+    return { route: 'reconstruct', maskProvider: 'native_rgba',
+      maximumImagegenCalls: snapshot.strategy.localRepairPolicy === 'scoped_once_v1' ? 2 : 1, needsReference: true };
+  }
+  return { route: 'reconstruct', maskProvider: 'generated_region', maximumImagegenCalls: 1, needsReference: true };
 }
 function cropRgba(image, bounds) {
   const channels = channelsByColorType[image.colorType]; const rgba = Buffer.alloc(bounds.width * bounds.height * 4);
@@ -124,8 +125,9 @@ export async function prepareV2Item({ document, snapshot, attempt, outputRoot })
   const manifest = { schemaVersion: 2, mode: document.mode, envelope, snapshot: structuredClone(snapshot), selectedCropPath: cropPath,
     processingPolicy: await currentProcessingPolicy(),
     processingRequirements: combinedLayerRequirements(snapshot),
-    ...(maskProvider === 'native_rgba' ? { nativeRgbaRequirements: { version: 3,
-      compositing: 'Keep frozen source RGB. Explicit repairPaths are the only permitted patches when present. Otherwise the renderer may use generated RGB only at observed source/model disagreement within a bounded 2–8 source-pixel silhouette band, fading into unchanged interior. It never changes alpha for RGB repair, never replaces whole-layer RGB, and does not repaint the interior. Inspect the source-composited preview for wrong silhouettes, background contamination, thin structures, holes and patch seams; the raw model appearance alone is not acceptance. Report exact unchanged foreground RGB counts from pixelAudit.localRepair, not a whole-canvas percentage.',
+    ...(maskProvider === 'native_rgba' ? { nativeRgbaRequirements: { version: 4,
+      rgbPolicy: snapshot.strategy.fidelityPolicy === 'strict_source' ? 'strict_source' : 'scoped_source',
+      compositing: 'For strict_source, never change RGB. For scoped_source, keep frozen source RGB. Interior edits without explicit repairPaths require raw-hash-bound nativeRepairRegions in the inspection report: at most 16 crop-relative integer rectangles, union at most 25% of crop, each with specific sourceEvidence matching the frozen requirements. No full-layer replacement. Explicit repairPaths are authoritative. Keep frozen source RGB. Explicit repairPaths are the only permitted patches when present. Otherwise the renderer may use generated RGB only at observed source/model disagreement within a bounded 2–8 source-pixel silhouette band, fading into unchanged interior. It never changes alpha for RGB repair, never replaces whole-layer RGB, and does not repaint the interior. Inspect the source-composited preview for wrong silhouettes, background contamination, thin structures, holes and patch seams; the raw model appearance alone is not acceptance. Report exact unchanged foreground RGB counts from pixelAudit.localRepair, not a whole-canvas percentage.',
       instruction: 'Edit the prepared source reference, never recreate the design from a description. Preserve text, logo identity, composition, perspective, colors and material. Repair missing or damaged boundaries from source evidence. Keep every requested bevel, thin line, disconnected decoration and real hole. Return native RGBA with genuine transparency when removeBackground is true, at the exact reference canvas dimensions and coordinates; no recentering or tight crop. Do not generate or apply a second matte, BRIA, erosion or source-matte refinement. Inspect the entire final mapped RGBA against the source before delivery. Bind the review to rawSha256 and finalPreview.rgbaSha256; record nativeRgbaChecks for contentFidelity, fullSilhouette, thinStructures, holesAndSolidMaterial, placement and protectedRegions. All checks must pass. One model call only; no automatic retry.' } } : {}),
     ...(maskProvider === 'imagegen_matte' ? { semanticRequirements: { version: 1,
       coordinateSpace: 'selected_region_pixels',

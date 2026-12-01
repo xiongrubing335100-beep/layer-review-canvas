@@ -10,6 +10,21 @@ registration = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(registration)
 
 class NativeRegistrationTests(unittest.TestCase):
+    def test_fixed_canvas_uses_source_contour_when_text_features_are_removed(self):
+        alpha=np.zeros((120,180),np.uint8)
+        cv2.rectangle(alpha,(20,25),(160,95),255,-1)
+        rgb=np.full((120,180,3),30,np.uint8);rgb[alpha>0]=[130,80,200]
+        cv2.putText(rgb,'TEXT',(40,70),cv2.FONT_HERSHEY_SIMPLEX,.7,(255,255,255),2)
+        source=Image.fromarray(rgb).convert('RGBA')
+        raw=np.empty((120,180,4),np.uint8);raw[:,:,:3]=[130,80,200];raw[:,:,3]=alpha
+        mapping={'contentRegion':{'x':0,'y':0,'width':180,'height':120}}
+        matrix,audit=registration.estimate_fixed_canvas_alignment(source,Image.fromarray(raw),mapping)
+        np.testing.assert_array_equal(matrix,np.array([[1,0,0],[0,1,0]]))
+        self.assertGreaterEqual(audit['sourceContour']['boundaryMatchRatio'],.9)
+        shifted=Image.fromarray(cv2.warpAffine(raw,np.array([[1,0,0],[0,1,15]],float),(180,120)))
+        with self.assertRaisesRegex(ValueError,'NATIVE_FIXED_CANVAS_CONTOUR'):
+            registration.estimate_fixed_canvas_alignment(source,shifted,mapping)
+
     def test_local_map_samples_rgba_together_without_filling_counter(self):
         raw=np.zeros((40,60,4),np.uint8)
         cv2.rectangle(raw,(5,5),(52,32),(220,170,60,255),1)

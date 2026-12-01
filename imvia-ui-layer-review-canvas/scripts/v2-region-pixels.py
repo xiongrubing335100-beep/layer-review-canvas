@@ -203,6 +203,64 @@ def native_boundary_repair_mask(base, aligned):
     return Image.fromarray(np.rint(weights*255).astype(np.uint8))
 
 
+def match_native_patch_color(base, raw, mask):
+    """Poisson integration with fixed source boundary; outside scope is bit-exact."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    source = np.asarray(base.convert('RGBA'))
+    generated = np.asarray(raw.convert('RGBA'))
+    active = np.asarray(mask) > 0
+    yy,xx = np.where(active)
+    result = source.copy()
+    if len(xx):
+        indices = np.full(active.shape,-1,int); indices[yy,xx] = np.arange(len(xx))
+        rows=[]; cols=[]; vals=[]
+        rgb = generated[:,:,:3].astype(float)
+        rhs = np.zeros((len(xx),3),float)
+        degree = np.zeros(len(xx),float)
+        for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)):
+            ny,nx=yy+dy,xx+dx
+            valid=(ny>=0)&(ny<active.shape[0])&(nx>=0)&(nx<active.shape[1])
+            ids=np.where(valid)[0]; ny=ny[valid]; nx=nx[valid]
+            degree[ids]+=1
+            rhs[ids] += rgb[yy[ids],xx[ids]]-rgb[ny,nx]
+            inside=active[ny,nx]
+            rows.append(ids[inside]);cols.append(indices[ny[inside],nx[inside]])
+            vals.append(np.full(int(inside.sum()),-1.))
+            rhs[ids[~inside]] += source[ny[~inside],nx[~inside],:3]
+        rows.append(np.arange(len(xx)));cols.append(np.arange(len(xx)));vals.append(degree)
+        matrix=coo_matrix((np.concatenate(vals),(np.concatenate(rows),np.concatenate(cols))),
+                          shape=(len(xx),len(xx))).tocsc()
+        result[yy,xx,:3]=np.clip(np.rint(spsolve(matrix,rhs)),0,255).astype(np.uint8)
+    result[:,:,3] = generated[:,:,3]
+    return Image.fromarray(result)
+
+
+def native_semantic_repair_mask(manifest, bounds):
+    """Executor-inspected first-pass edit scope; never a whole-image RGB waiver."""
+    import numpy as np
+    w, h = bounds['width'], bounds['height']
+    mask = np.zeros((h, w), dtype=np.uint8)
+    regions = manifest.get('nativeRepairRegions') or []
+    if not isinstance(regions, list) or len(regions) > 16:
+        fail('NATIVE_REPAIR_SCOPE_INVALID')
+    for region in regions:
+        if not isinstance(region, dict):
+            fail('NATIVE_REPAIR_SCOPE_INVALID')
+        values = [region.get(k) for k in ('x', 'y', 'width', 'height')]
+        if any(type(v) is not int for v in values):
+            fail('NATIVE_REPAIR_SCOPE_INVALID')
+        x,y,rw,rh = values
+        if (x < 0 or y < 0 or rw <= 0 or rh <= 0 or x+rw > w or y+rh > h
+                or not isinstance(region.get('sourceEvidence'),str) or not region['sourceEvidence'].strip()):
+            fail('NATIVE_REPAIR_SCOPE_INVALID')
+        mask[y:y+rh,x:x+rw] = 255
+    if np.count_nonzero(mask) > w*h*0.25:
+        fail('NATIVE_REPAIR_SCOPE_TOO_LARGE')
+    return Image.fromarray(mask)
+
+
 def alpha_state(alpha, remove_background):
     low, high = alpha.getextrema()
     if high == 0:
@@ -379,15 +437,27 @@ def render_region(manifest, raw_path, matte_path=None, *, _defer_component_conto
     else:
         allowed = path_mask(snapshot.get("strategy", {}).get("repairPaths", []), bounds)
         native_version = manifest.get('nativeRgbaRequirements', {}).get('version')
-        local_native = (manifest.get('maskProvider') == 'native_rgba' and native_version in (2, 3))
+        local_native = (manifest.get('maskProvider') == 'native_rgba' and native_version in (2, 3, 4))
         automatic_pixels = 0
         if local_native and not snapshot.get('strategy', {}).get('repairPaths'):
             # Empty extraction scope means the whole crop; empty RGB repair
             # scope means NO replacement. These are deliberately independent.
             allowed = Image.new('L', (width, height), 0)
-            if native_version == 3 and manifest.get('removeBackground'):
+            if native_version in (3, 4) and manifest.get('removeBackground'):
                 allowed = native_boundary_repair_mask(base, raw)
                 automatic_pixels = sum(value > 0 for value in allowed.tobytes())
+        if local_native and native_version == 4:
+            semantic_mask = native_semantic_repair_mask(manifest, bounds)
+            if manifest['nativeRgbaRequirements'].get('rgbPolicy') == 'strict_source':
+                allowed = Image.new('L', (width, height), 0)
+                automatic_pixels = 0
+            elif not snapshot.get('strategy', {}).get('repairPaths'):
+                from PIL import ImageChops
+                allowed = ImageChops.lighter(allowed, semantic_mask)
+                if semantic_mask.getbbox():
+                    patched = match_native_patch_color(base, raw, semantic_mask)
+                    raw = Image.composite(patched, raw, semantic_mask)
+            # Explicit repair paths remain the sole RGB permission when present.
         if manifest.get("maskProvider") == "native_rgba":
             if matte_path:
                 fail("NATIVE_RGBA_SECOND_MATTE_FORBIDDEN")

@@ -1,0 +1,12 @@
+# Local source-pixel compositing, geometry and PNG processing only. No external segmentation model.
+numpy==2.2.6 ; python_full_version < '3.11'
+numpy==2.4.6 ; python_full_version == '3.11.*'
+numpy==2.5.2 ; python_full_version >= '3.12'
+opencv-python-headless==5.0.0.93
+packaging==26.3
+pillow==12.3.0
+scikit-image==0.25.2 ; python_full_version < '3.11'
+scikit-image==0.26.0 ; python_full_version >= '3.11'
+scipy==1.15.3 ; python_full_version < '3.11'
+scipy==1.17.1 ; python_full_version == '3.11.*'
+scipy==1.18.0 ; python_full_version >= '3.12'

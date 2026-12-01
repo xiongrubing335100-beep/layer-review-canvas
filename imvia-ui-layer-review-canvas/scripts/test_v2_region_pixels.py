@@ -14,6 +14,53 @@ SPEC.loader.exec_module(PIXELS)
 
 
 class V2RegionPixelTests(unittest.TestCase):
+    def test_native_semantic_patch_removes_text_without_rectangular_color_seams(self):
+        import numpy as np
+        source=np.full((40,60,4),[40,60,90,255],np.uint8)
+        source[15:22,25:33,:3]=255  # text to remove
+        raw=np.full_like(source,[70,90,120,255])  # model gradient offset
+        mask=Image.new('L',(60,40));ImageDraw.Draw(mask).rectangle((20,10,37,27),fill=255)
+        repaired=PIXELS.match_native_patch_color(Image.fromarray(source),Image.fromarray(raw),mask)
+        rgb=np.array(repaired)[:,:,:3]
+        self.assertLessEqual(int(np.abs(rgb[16:21,26:32].astype(int)-[40,60,90]).max()),1)
+        np.testing.assert_array_equal(rgb[np.array(mask)==0],source[:,:,:3][np.array(mask)==0])
+
+    def test_native_semantic_patch_can_remove_defect_at_crop_edge(self):
+        import numpy as np
+        source=np.full((40,60,4),[40,60,90,255],np.uint8)
+        source[0:4,25:33,:3]=255
+        raw=np.full_like(source,[70,90,120,255])
+        mask=Image.new('L',(60,40));ImageDraw.Draw(mask).rectangle((20,0,37,9),fill=255)
+        result=np.array(PIXELS.match_native_patch_color(Image.fromarray(source),Image.fromarray(raw),mask))
+        np.testing.assert_array_equal(result[0:4,25:33,:3],np.full((4,8,3),[40,60,90],np.uint8))
+        np.testing.assert_array_equal(result[np.array(mask)==0],source[np.array(mask)==0])
+
+    def test_native_v4_preserves_strict_rgb_and_bounds_semantic_repairs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            source=Image.new('RGBA',(40,40),(30,60,90,255)); source.save(root/'source.png')
+            raw=Image.new('RGBA',(40,40),(200,150,100,255))
+            raw.putpixel((0,0),(200,150,100,0)); raw.save(root/'raw.png')
+            manifest={'schemaVersion':2,'route':'reconstruct','maskProvider':'native_rgba',
+                'nativeRgbaRequirements':{'version':4,'rgbPolicy':'strict_source'},
+                'rawCoordinateSpace':'selected_region','removeBackground':True,
+                'outputRoot':temporary,'selectedCropPath':str(root/'source.png'),
+                'snapshot':{'bounds':{'x':10,'y':20,'width':40,'height':40},
+                            'strategy':{'repairPaths':[]}}}
+            result,audit=PIXELS.render_region(manifest,root/'raw.png')
+            self.assertEqual(result.getpixel((20,20)),source.getpixel((20,20)))
+            self.assertEqual(result.getchannel('A').tobytes(),raw.getchannel('A').tobytes())
+            manifest['nativeRgbaRequirements']['rgbPolicy']='scoped_source'
+            manifest['nativeRepairRegions']=[{'x':18,'y':18,'width':4,'height':4,
+                                             'sourceEvidence':'Remove source text within this patch'}]
+            result,audit=PIXELS.render_region(manifest,root/'raw.png')
+            self.assertTrue(all(abs(a-b)<=1 for a,b in zip(result.getpixel((20,20)),source.getpixel((20,20)))))
+            self.assertEqual(result.getpixel((10,10)),source.getpixel((10,10)))
+            self.assertTrue(audit['localRepair']['outsideRepairRgbIdentical'])
+            manifest['nativeRepairRegions'][0]['width']=40
+            with self.assertRaisesRegex(ValueError,'NATIVE_REPAIR_SCOPE'):
+                PIXELS.render_region(manifest,root/'raw.png')
+
     def test_scoped_second_pass_repairs_alpha_without_changing_other_pixels(self):
         import hashlib
         with tempfile.TemporaryDirectory() as temporary:

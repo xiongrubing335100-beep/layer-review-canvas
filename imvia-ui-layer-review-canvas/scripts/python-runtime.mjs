@@ -7,7 +7,7 @@ import path from 'node:path';
 import { withRuntimeInstallLock } from './runtime-install-lock.mjs';
 
 const VERSION_PROBE = 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")';
-const REMBG_PROBE = 'import importlib.metadata; import rembg; print(importlib.metadata.version("rembg"))';
+const PIXEL_RUNTIME_PROBE = 'import PIL, numpy, scipy, cv2, skimage, packaging; print("pixel runtime ready")';
 const INSTALL_POLICY = 'wheel-only-require-hashes-v1';
 const ENVIRONMENT_PROBE = `
 import json
@@ -140,14 +140,14 @@ async function resolveBasePython({ cwd, env, platform, nodeExecutable, runComman
   throw new Error(`${prefix}。请安装 Python 3.10+，或设置 PYTHON 指向可用的 Python 可执行文件后重试。`);
 }
 
-async function verifyRmbg(pythonCommand, { cwd, env, runCommandImpl = runCommand }) {
+async function verifyPixelRuntime(pythonCommand, { cwd, env, runCommandImpl = runCommand }) {
   try {
-    await runCommandImpl(pythonCommand, ['-c', REMBG_PROBE], {
+    await runCommandImpl(pythonCommand, ['-c', PIXEL_RUNTIME_PROBE], {
       cwd,
-      env: { ...env, NUMBA_DISABLE_JIT: '1' },
+      env,
     });
   } catch (error) {
-    throw new Error(`RMBG 依赖验证失败（${pythonCommand} 无法 import rembg）：${error.message}`);
+    throw new Error(`像素处理依赖验证失败（${pythonCommand} 无法导入像素处理库）：${error.message}`);
   }
 }
 
@@ -175,7 +175,7 @@ async function verifyLockedDistributions(pythonCommand, lockPath, { cwd, env, ru
     await runCommandImpl(pythonCommand, ['-m', 'pip', 'check'], { cwd, env });
     await runCommandImpl(pythonCommand, ['-c', LOCK_DISTRIBUTION_PROBE, lockPath], { cwd, env });
   } catch (error) {
-    throw new Error(`RMBG lock 与已安装 distributions 验证失败：${error.message}`);
+    throw new Error(`像素处理 lock 与已安装 distributions 验证失败：${error.message}`);
   }
 }
 
@@ -248,13 +248,13 @@ export async function verifyInstalledPythonRuntime({repositoryRoot, pluginRoot,
   const root = pathApi.join(pluginRoot, '.python-runtime');
   const marker = await readMarker(pathApi.join(root, '.imvia-layer-runtime.json'), fileSystem);
   if (!marker) throw new Error('Python runtime not installed');
-  const lockPath = pathApi.join(repositoryRoot, 'requirements-rmbg.lock');
+  const lockPath = pathApi.join(repositoryRoot, 'requirements-pixels.lock');
   const lockSha256 = await requirementsHash(lockPath, fileSystem);
   const command = runtimePythonPath(root, platform);
   const options = {cwd:repositoryRoot, env, runCommandImpl};
   const fingerprint = await probeManagedEnvironment(command, options);
   if (!markerMatches(marker, lockSha256, fingerprint)) throw new Error('installed Python marker mismatch');
-  await verifyRmbg(command, options);
+  await verifyPixelRuntime(command, options);
   await verifyLockedDistributions(command, lockPath, options);
   return {command, args:[], version:fingerprint.pythonVersion, lockSha256};
 }
@@ -272,7 +272,7 @@ export async function ensurePersistentPythonRuntimeLocked({
   token = randomBytes(6).toString('hex'),
 } = {}) {
   const pathApi = platform === 'win32' ? path.win32 : path.posix;
-  const lockPath = pathApi.join(repositoryRoot, 'requirements-rmbg.lock');
+  const lockPath = pathApi.join(repositoryRoot, 'requirements-pixels.lock');
   const runtimeRoot = pathApi.join(pluginRoot, '.python-runtime');
   const runtimePython = runtimePythonPath(runtimeRoot, platform);
   const markerPath = pathApi.join(runtimeRoot, '.imvia-layer-runtime.json');
@@ -284,7 +284,7 @@ export async function ensurePersistentPythonRuntimeLocked({
       try {
         const fingerprint = await probeManagedEnvironment(runtimePython, { cwd: repositoryRoot, env, runCommandImpl });
         if (markerMatches(currentMarker, lockSha256, fingerprint)) {
-          await verifyRmbg(runtimePython, { cwd: repositoryRoot, env, runCommandImpl });
+          await verifyPixelRuntime(runtimePython, { cwd: repositoryRoot, env, runCommandImpl });
           await verifyLockedDistributions(runtimePython, lockPath, { cwd: repositoryRoot, env, runCommandImpl });
           return { command: runtimePython, args: [], version: fingerprint.pythonVersion, lockSha256 };
         }
@@ -315,9 +315,9 @@ export async function ensurePersistentPythonRuntimeLocked({
         if (installResult.stdout) process.stdout.write(installResult.stdout);
         if (installResult.stderr) process.stderr.write(installResult.stderr);
       } catch (error) {
-        throw new Error(`RMBG 依赖安装失败：${error.message}`);
+        throw new Error(`像素处理依赖安装失败：${error.message}`);
       }
-      await verifyRmbg(stagingPython, { cwd: repositoryRoot, env, runCommandImpl });
+      await verifyPixelRuntime(stagingPython, { cwd: repositoryRoot, env, runCommandImpl });
       const fingerprint = await probeManagedEnvironment(stagingPython, { cwd: repositoryRoot, env, runCommandImpl });
       await verifyLockedDistributions(stagingPython, lockPath, { cwd: repositoryRoot, env, runCommandImpl });
       await fileSystem.writeFile(pathApi.join(stagingRoot, '.imvia-layer-runtime.json'), `${JSON.stringify({

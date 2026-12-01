@@ -12,16 +12,39 @@ New manifests bind `processingPolicy`: the processor digest, the item-contract d
 
 Read `processingRequirements` and every entry in `regionInstructions` from the prepared manifest. They combine the layer-wide requirements with the separately saved requirements for each closed path. Apply every local instruction only to its corresponding path: `anchors` are crop-relative pixels; `referenceAnchors` use the prepared reference image's coordinates. The `target` and `pathId` identify the exact frozen path, and excluded repair regions remain protected. Specific local requirements refine the overall requirements inside that region. Do not discard these instructions or treat one region's text as a replacement for the others. A repair region with written requirements uses the reconstruct route, even if an older document still says extract.
 
-## Route table
+## Route table (new processing policy 8)
 
 | Route | Input and provider | Model budget | Region RGB / alpha |
 |---|---|---:|---|
-| `extract_mask` + `selection` | no model; use the frozen crop as raw input | 0 ImageGen | Crop RGB unchanged; path selection writes alpha |
-| `extract_mask` + `bria` | send only `selectedCropPath` to BRIA; use returned RGBA as raw and matte | 0 ImageGen | Crop RGB unchanged; BRIA alpha only |
-| `extract_mask` + `imagegen_matte` | use `referencePath` once to produce pure black background and white foreground matte; preserve the exact raw matte PNG | 1 ImageGen | Original opaque interiors and placement retained; source-guided alpha and soft-edge foreground-color recovery |
-| `reconstruct` + `generated_region` | use `referencePath` once to create only the selected region content | 1 ImageGen | Generated RGB can change only inside `repairPaths` (or whole region when none exist); mapping crops padding |
-| `reconstruct` + `bria` | first reconstruct as above, then BRIA only on the mapped selected region | 1 ImageGen | Generated RGB only in repair bounds; BRIA alpha |
-| `reconstruct` + `native_rgba` | initial `referencePath` with native transparency; read `nativeRgbaRequirements` | 1; at most 2 only for frozen `scoped_once_v1` | Source-preserving compositor; bounded second edit only in diagnosed regions, never a second matte |
+| `extract_mask` + `selection` | frozen crop, no model | 0 | Original RGB with selection alpha |
+| `reconstruct` + `native_rgba` | `referencePath`, native transparent output when removeBackground | 1; 2 only if frozen scoped_once_v1 | Original RGB, local repair only; model alpha mapped once to source coordinates |
+
+Opaque background reconstruction retains generated_region; no cutout model is needed.
+
+All new background-removal tasks, including subject, text, brand UI and repaired UI,
+use native RGBA. Never send a native transparent result through BRIA or another
+matte model. Historical already-prepared manifests and saved candidates are not
+rewritten; policy mismatch is terminal for that attempt, not a retry authorization.
+
+Version 4 uses `rgbPolicy=strict_source` to forbid **all** RGB replacement;
+`scoped_source` keeps original RGB except explicit repairPaths or bounded source-
+evidenced patches. With no repairPaths, intentional interior edits (e.g. removing
+text from a panel) must be documented **before preview** as `nativeRepairRegions`
+in the raw-hash-bound review: at most 16 integer `{x,y,width,height,sourceEvidence}`
+rectangles in crop coordinates, union at most 25% of crop. Describe the exact
+frozen requirement and visible source defect in sourceEvidence; do not invent
+edits or use blanket regions to import a whole regenerated design. Existing
+repairPaths remain the only permission when present. Boundary color repairs
+remain bounded to the existing source/model disagreement band. Alpha is separate
+from RGB permission, so transparent holes remain transparent and solid interiors
+are never made into holes by a color edit.
+
+Run `scripts/preview-native-rgba.py --manifest ... --raw ... --report ...`
+with this report; inspect dark and light composites and write the exact
+`finalPreview.rgbaSha256` from inspection.json back to the same report before
+finalization. Source preservation counts must describe foreground pixels.
+The archived report binds these scopes to the raw hash and the frozen attempt.
+No manual user confirmation is added.
 
 ## Bounded second-call repair
 
@@ -212,8 +235,7 @@ An existing enclosed counter cannot disappear unless its entire former area
 is within a diagnosed `false_hole` rectangle; removing a contour is not proof
 that it was correct merely because the remaining boundary matches.
 
-For a single-call result, preview using `scripts/v2-region-pixels.py --manifest <manifest> --raw <raw.png>
---output <new-preview.png>`; decode its RGBA to compute `finalPreview.rgbaSha256`.
+For a single-call native result, preview using `scripts/preview-native-rgba.py --manifest <manifest> --raw <raw.png> --report <report.json> --output-dir <new-preview-dir>`. This applies the bound local repair regions and records `finalPreview.rgbaSha256` from the actual composited RGBA.
 Inspect the entire preview against the source, not only selected probe points.
 The bound report must contain `rawSha256`, `finalPreview.rgbaSha256`,
 `visualReview.status = passed`, and true `nativeRgbaChecks` for

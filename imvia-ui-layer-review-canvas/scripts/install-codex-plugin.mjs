@@ -10,7 +10,7 @@ import { withRuntimeInstallLock } from './runtime-install-lock.mjs';
 const defaultRepositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtimeEntries = [
   'src', 'scripts', 'public', 'plugin-template', 'node_modules', 'dist',
-  'package.json', 'package-lock.json', 'requirements-rmbg.txt', 'requirements-rmbg.lock',
+  'package.json', 'package-lock.json', 'requirements-pixels.txt', 'requirements-pixels.lock',
   'LICENSE', 'vite.config.js', 'index.html', 'codex-thread-bridge.mjs', 'layer-review-mcp-server.mjs',
 ];
 const requiredAdapterFiles = [

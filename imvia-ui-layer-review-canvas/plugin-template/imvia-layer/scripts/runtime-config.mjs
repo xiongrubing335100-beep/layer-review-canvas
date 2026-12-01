@@ -31,10 +31,10 @@ async function probePython(config, environment, runCommandImpl) {
   const command = config.python?.command;
   if (typeof command !== 'string' || !command) throw new Error('runtime JSON 缺少 Python command');
   const args = Array.isArray(config.python.args) ? config.python.args : [];
-  await runCommandImpl(command, [...args, '-c', 'import rembg'], {
+  await runCommandImpl(command, [...args, '-c', 'import PIL, numpy, scipy, cv2, skimage, packaging'], {
     cwd: config.workbenchRoot,
     stdio: 'pipe',
-    env: { ...environment, NUMBA_DISABLE_JIT: '1' },
+    env: environment,
   });
 }
 

@@ -37,7 +37,9 @@ async function copyReleaseCandidateApplication(destinationRoot) {
   const { stdout } = await run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', applicationDirectoryName], {
     cwd: repositoryRoot,
   });
-  const candidatePaths = [...new Set(stdout.split('\0').filter(Boolean))];
+  const { stdout: deleted } = await run('git', ['ls-files', '--deleted', '-z', '--', applicationDirectoryName], { cwd: repositoryRoot });
+  const deletedPaths = new Set(deleted.split('\0').filter(Boolean));
+  const candidatePaths = [...new Set(stdout.split('\0').filter(Boolean))].filter(file => !deletedPaths.has(file));
   assert.ok(candidatePaths.length > 0, 'source release candidate should contain application files');
   for (const trackedPath of candidatePaths) {
     const relativePath = path.relative(applicationDirectoryName, trackedPath);
@@ -64,7 +66,7 @@ if (args[0] === '-c' && args[1].includes('pythonCacheTag')) {
   if (process.platform !== 'win32') fs.chmodSync(runtimePython, 0o755);
 } else if (args[0] === '-c' && args[1].includes('importlib.metadata.distribution')) {
   process.stdout.write('locked distributions verified\\n');
-} else if (args[0] === '-c' && args[1].includes('rembg')) {
+} else if (args[0] === '-c' && args[1].includes('import PIL')) {
   process.stdout.write('2.0.69\\n');
 } else if (args[0] === '-m' && args[1] === 'pip') {
   process.exitCode = 0;

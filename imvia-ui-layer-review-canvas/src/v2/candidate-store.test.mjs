@@ -45,7 +45,7 @@ test('candidate finalization preserves exact attempt binding, placement, alpha a
     assert.deepEqual(candidate.placement, { x: 129, y: 1522 }); assert.equal(candidate.width, 3); assert.equal(candidate.height, 2);
     assert.equal(candidate.review.checks.png, true); assert.match(candidate.sha256, /^[a-f0-9]{64}$/);
     // Even a historical manifest must record the processor actually used now.
-    assert.equal(candidate.processingPolicy?.version, 7);
+    assert.equal(candidate.processingPolicy?.version, 8);
     assert.match(candidate.processingPolicy.processorSha256, /^[a-f0-9]{64}$/);
     assert.equal(JSON.parse(await readFile(f.manifestPath, 'utf8')).processingPolicy, undefined);
     const archived = readPosterPngBytes(await readFile(candidate.pngPath)); assert.equal(archived.colorType, 6);

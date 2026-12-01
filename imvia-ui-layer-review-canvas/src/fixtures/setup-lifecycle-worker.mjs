@@ -24,10 +24,10 @@ if (operation === 'setup') {
   await setupImviaLayer({
     repositoryRoot: path.resolve('.'),
     pluginRoot,
-    ensurePythonLockedImpl: async () => ({ command: 'fake-python', args: [], version: '3.12' }),
-    warmModelImpl: async () => {
+    ensurePythonLockedImpl: async () => {
       await writeFile(enteredPath, 'entered');
       await waitForGate();
+      return { command: 'fake-python', args: [], version: '3.12' };
     },
     installLockedImpl: async () => {
       await mkdir(pluginRoot, { recursive: true });

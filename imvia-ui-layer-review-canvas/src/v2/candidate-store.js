@@ -129,7 +129,7 @@ async function archiveProcessedCandidateUnlocked({ manifestPath, rawPath, matteP
     throw Object.assign(new Error('SEMANTIC_RAW_BINDING_MISMATCH'), { code: 'SEMANTIC_RAW_BINDING_MISMATCH', stage: 'semantic_review' });
   }
   const staged = path.join(attemptDirectory, `.region-${process.pid}-${randomUUID()}.png`);
-  const { audit, auditPath } = await processRegion({ manifest: { ...manifest, scopedNativeRepair }, rawPath: raw, mattePath: matte, target: staged, attemptDirectory,
+  const { audit, auditPath } = await processRegion({ manifest: { ...manifest, scopedNativeRepair, nativeRepairRegions: report.nativeRepairRegions }, rawPath: raw, mattePath: matte, target: staged, attemptDirectory,
     semanticTopology: report.semanticTopology });
   try {
     const decoded = await readPosterPng(staged, 'V2 selected-region candidate');
@@ -205,6 +205,12 @@ export async function reprocessArchivedV2Candidate({ root, document, attempt, ve
     const manifest = await prepareV2Item({ document, snapshot, attempt, outputRoot: work });
     // Historical revalidation is not a new semantic inspection. Do not invent
     // a source-reviewed report or change an old generation contract in place.
+    // Recheck the archived matte with its original pixel route. A new native
+    // generator route cannot reinterpret an old black/white image as RGBA.
+    Object.assign(manifest, {route: original.route, maskProvider: original.maskProvider,
+      maximumImagegenCalls: 0, rawCoordinateSpace: original.rawCoordinateSpace});
+    delete manifest.nativeRgbaRequirements;
+    delete manifest.scopedRepairRequirements;
     if (original.semanticRequirements) manifest.semanticRequirements = original.semanticRequirements;
     else delete manifest.semanticRequirements;
     const mapping = JSON.parse(await readFile(manifest.mappingPath));

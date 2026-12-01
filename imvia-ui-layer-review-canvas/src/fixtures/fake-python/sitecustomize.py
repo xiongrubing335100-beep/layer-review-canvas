@@ -39,3 +39,11 @@ class _Distribution:
 
 importlib.metadata.version = lambda _name: _Distribution.version
 importlib.metadata.distribution = lambda _name: _Distribution()
+
+# Fake the pixel imports only inside the installation-test Python process.
+if original_arguments and original_arguments[0] == "-c" and "import PIL" in original_arguments[1]:
+    if os.environ.get("FAKE_PIXEL_RUNTIME_FAIL") == "1":
+        sys.stderr.write("ImportError: simulated pixel import failure\n")
+        os._exit(8)
+    for name in ("PIL", "numpy", "scipy", "cv2", "skimage", "packaging"):
+        sys.modules[name] = SimpleNamespace()

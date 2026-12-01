@@ -48,20 +48,20 @@ async function waitForPath(targetPath) {
   }
 }
 
-test('uninstall queued during setup prewarm wins after the complete setup lifecycle releases the lock', async (t) => {
+test('uninstall queued during setup runtime preparation wins after the complete setup lifecycle releases the lock', async (t) => {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'imvia setup then uninstall-'));
   t.after(() => rm(temporaryRoot, { recursive: true, force: true }));
   const pluginRoot = path.join(temporaryRoot, 'plugins', 'imvia-layer');
-  const prewarmEntered = path.join(temporaryRoot, 'prewarm-entered');
-  const prewarmGate = path.join(temporaryRoot, 'release-prewarm');
+  const runtimeEntered = path.join(temporaryRoot, 'runtime-entered');
+  const runtimeGate = path.join(temporaryRoot, 'release-runtime');
   const setupSentinel = path.join(pluginRoot, 'setup-complete.txt');
-  const setup = spawnWorker('setup', [pluginRoot, prewarmEntered, prewarmGate, setupSentinel]);
-  await waitForPath(prewarmEntered);
-  const uninstall = spawnWorker('uninstall', [pluginRoot, prewarmEntered, prewarmGate, setupSentinel]);
+  const setup = spawnWorker('setup', [pluginRoot, runtimeEntered, runtimeGate, setupSentinel]);
+  await waitForPath(runtimeEntered);
+  const uninstall = spawnWorker('uninstall', [pluginRoot, runtimeEntered, runtimeGate, setupSentinel]);
 
   await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(uninstall.child.exitCode, null, 'uninstall must wait while setup is prewarming under the shared lock');
-  await writeFile(prewarmGate, 'release');
+  assert.equal(uninstall.child.exitCode, null, 'uninstall must wait while setup is preparing the runtime under the shared lock');
+  await writeFile(runtimeGate, 'release');
   await Promise.all([setup.completion, uninstall.completion]);
 
   await assert.rejects(access(pluginRoot), { code: 'ENOENT' });
@@ -111,7 +111,7 @@ test('uninstall reports removal of both managed Python and Node runtimes', async
   assert.match(stdout, /Python 和 Node runtime 已卸载/);
 });
 
-test('test setup may skip only model prewarm while retaining locked registration', async () => {
+test('native setup never calls a legacy model warmup hook', async () => {
   let warmCount = 0;
   let installCount = 0;
   await import('../scripts/setup-imvia-layer.mjs').then(({ setupImviaLayer }) => setupImviaLayer({
@@ -121,7 +121,6 @@ test('test setup may skip only model prewarm while retaining locked registration
     installLockedImpl: async () => { installCount += 1; },
     withLockImpl: async ({ task }) => task(),
     writeOutput: () => {},
-    skipModelPrewarm: true,
   }));
   assert.equal(warmCount, 0);
   assert.equal(installCount, 1);
@@ -138,7 +137,6 @@ test('setup registers the requested plugin and marketplace destinations together
     installLockedImpl: async (options) => { registration = options; },
     withLockImpl: async ({ task }) => task(),
     writeOutput: () => {},
-    skipModelPrewarm: true,
   });
   assert.equal(registration.pluginRoot, pluginRoot);
   assert.equal(registration.marketplacePath, marketplacePath);

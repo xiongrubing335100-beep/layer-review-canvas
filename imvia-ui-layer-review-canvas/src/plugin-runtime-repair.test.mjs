@@ -77,8 +77,8 @@ test('broken installed Python triggers repo installer repair and reloads verifie
   assert.equal(calls[1].options.stdio, 'pipe');
   assert.equal(calls[1].options.env.IMVIA_LAYER_PLUGIN_DIRECTORY, pluginRoot);
   assert.equal(calls[1].options.env.IMVIA_LAYER_MARKETPLACE_PATH, brokenConfig.marketplacePath);
-  assert.equal(calls[0].options.env.NUMBA_DISABLE_JIT, '1');
-  assert.equal(calls[2].options.env.NUMBA_DISABLE_JIT, '1');
+  assert.match(calls[0].args.at(-1), /import PIL, numpy, scipy, cv2, skimage, packaging/);
+  assert.doesNotMatch(calls[2].args.at(-1), /rembg/);
   assert.equal(forwardedDiagnostics, 'installer status on stdout\ninstaller detail on stderr\n');
 });
 

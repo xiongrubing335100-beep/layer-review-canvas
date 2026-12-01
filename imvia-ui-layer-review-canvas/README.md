@@ -1,6 +1,6 @@
 # Imvia Layer
 
-> 当前 V2 预览版的截图、安装入口与逐步操作请以[仓库首页](../README.md)为准。下方 v0.1.0 和旧海报流程保留为历史实现说明，不代表 V2 需要逐项人工采用。
+> 当前 V2 已使用 ImageGen 原生透明输出和原图局部合成，安装不再下载 BRIA。截图、安装入口与逐步操作请以[仓库首页](../README.md)为准。下方 v0.1.0 和旧海报流程保留为历史实现说明，不代表 V2 需要逐项人工采用。
 
 Imvia Layer 是一个运行在 Codex Desktop 右侧浏览器面板中的 UI 拆图与海报分层工作台。它把每次拆分请求作为可见消息提交到当前 Codex 对话，由 Codex 生成并返回 PNG 结果。
 
@@ -18,7 +18,7 @@ Imvia Layer 是一个运行在 Codex Desktop 右侧浏览器面板中的 UI 拆�
 - **定向拆分与验收**：框选尺寸作为无限画布的逻辑尺寸与定位；ImageGen 定向修复使用标准参考画布与显式坐标映射。ImageGen 返回同比例的原生尺寸时按比例换算 `content_region`，修复类 UI 组件以该原生分辨率直接调用 BRIA RMBG 2.0（`bria-rmbg`）并回传高分辨率透明 PNG，不再因 `1024×1024 → 1254×1254` 这类同比例变化失败，也不会在去背景前缩小；文字与标志仍使用原像素锁定的透明 RGBA 流程。
 - **完整贝塞尔钢笔路径**：保留、排除与边界标注支持直线锚点、拖拽创建曲线控制柄、`Option` 拆分单侧控制柄、闭合路径、锚点编辑及撤销。新标注统一写入贝塞尔路径；已有 legacy 画笔数据仍可只读显示和选中，不会被自动改写。
 - **PNG 二次编辑与版本保留**：当前成功 PNG 是每次调整的唯一权威 base，工作台在新任务排队或失败时继续显示它；只有新版 PNG 成功完成后才切换。历史成功文件与任务记录继续保留，但画布只显示当前 base 结果节点。二次编辑使用 base PNG 的实际像素尺寸和 alpha，不使用逻辑框选尺寸；结构化操作与闭合钢笔路径限定可变范围，用户文字只描述视觉目标，路径外未标注 RGBA 像素保持锁定。
-- **一键本地安装**：`npm run setup` 会探测 Python 3.10+、安装 RMBG 依赖、预热 BRIA RMBG 2.0（`bria-rmbg`）模型，并注册本地 Imvia Layer 插件。
+- **一键本地安装**：`npm run setup` 会探测 Python 3.10+、安装原图合成所需的像素处理库，并注册本地 Imvia Layer 插件；无需下载外部抠图模型。
 - **海报分层工作流**：上传海报后先确认图层所有权计划，再按授权、快照和 dispatch journal 逐层生成候选；候选经用户审核后才进入正式图层与重组流程。快速定向模式支持区域级 ImageGen、BRIA RMBG 2.0 与语义 alpha matte 路由。
 
 ## 使用与执行规范
@@ -57,7 +57,7 @@ Task 11 的逐项验收状态见 [V2 工作流验收记录](docs/superpowers/evi
 
 ## 一次安装
 
-前置条件：Codex Desktop、包含 `npm` 的完整 Node.js `^20.19.0 || >=22.12.0` 安装（推荐 Node.js 22 LTS）、Python 3.10+。只有 `node` 可执行文件的宿主内置环境不足以运行安装命令；可先用 `node --version` 和 `npm --version` 确认两者都可用。Windows 与 macOS 均支持；macOS 请先通过 [python.org](https://www.python.org/downloads/macos/) 或 Homebrew 安装 Python 3.10+。`npm run setup` 会自动下载 RMBG 的 Python 依赖和 BRIA RMBG 2.0 模型，首次运行需要联网。RMBG 2.0 权重按 BRIA 的 CC BY-NC 4.0 许可提供，仅限非商业使用；商业部署需取得授权。
+前置条件：Codex Desktop、包含 `npm` 的完整 Node.js `^20.19.0 || >=22.12.0` 安装（推荐 Node.js 22 LTS）、Python 3.10+。只有 `node` 可执行文件的宿主内置环境不足以运行安装命令；可先用 `node --version` 和 `npm --version` 确认两者都可用。Windows 与 macOS 均支持；macOS 请先通过 [python.org](https://www.python.org/downloads/macos/) 或 Homebrew 安装 Python 3.10+。`npm run setup` 会自动下载本地像素处理 Python 依赖，首次运行需要联网。当前 V2 的透明通道由 ImageGen 直接输出，不安装 BRIA、rembg 或 ONNX Runtime。
 
 ```sh
 git clone https://github.com/xiongrubing335100-beep/layer-review-canvas.git
@@ -67,7 +67,7 @@ npm run setup
 
 如使用 ZIP，请解压仓库后进入其中的 `imvia-ui-layer-review-canvas` 目录，再运行同一条 `npm run setup` 命令。
 
-`npm run setup` 是唯一的安装命令：它会先检查 Node 版本，以 `npm ci` 同步锁定的 JavaScript 依赖并生成全新的 production `dist/`，再创建可持久复用的托管 Python 环境（macOS：`~/plugins/imvia-layer/.python-runtime/bin/python`；Windows：`%USERPROFILE%\\plugins\\imvia-layer\\.python-runtime\\Scripts\\python.exe`）和插件自有 Node launcher `.node-runtime`，安装 RMBG 依赖和 BRIA RMBG 2.0 模型，最后注册本地插件。依赖来自提交的 universal `requirements-rmbg.lock`，并由 pip `--only-binary=:all:` 与 `--require-hashes` 校验所有 wheel；lock、Python ABI、系统与架构变化会触发安全重建。Python runtime 的 staging、venv、pip、probe 或 publish 失败会保留上一个有效 runtime；模型预热发生在 runtime 发布之后，因此预热失败会停止注册但不会回滚已验证 runtime。完成后重启 Codex Desktop（或新建任务），在对话中发送：
+`npm run setup` 是唯一的安装命令：它会先检查 Node 版本，以 `npm ci` 同步锁定的 JavaScript 依赖并生成全新的 production `dist/`，再创建可持久复用的托管 Python 环境（macOS：`~/plugins/imvia-layer/.python-runtime/bin/python`；Windows：`%USERPROFILE%\\plugins\\imvia-layer\\.python-runtime\\Scripts\\python.exe`）和插件自有 Node launcher `.node-runtime`，安装本地像素处理依赖，最后注册本地插件。依赖来自提交的 universal `requirements-pixels.lock`，并由 pip `--only-binary=:all:` 与 `--require-hashes` 校验所有 wheel；lock、Python ABI、系统与架构变化会触发安全重建。Python runtime 的 staging、venv、pip、probe 或 publish 失败会保留上一个有效 runtime；不再包含模型下载和预热阶段。完成后重启 Codex Desktop（或新建任务），在对话中发送：
 
 ```text
 [@imvia-layer](plugin://imvia-layer@personal) 打开工作台
@@ -103,8 +103,8 @@ npm run uninstall:codex-plugin
 - `layer-review-mcp-server.mjs`：MCP 服务，负责从 Codex 打开右侧工作台。
 - `plugin-template/`：可移植插件模板；安装时会自动写入本机路径，不含作者个人目录。
 - `scripts/`：工作台启动、PNG 最终处理、插件安装和初始化脚本。
-- `requirements-rmbg.txt`：UI 组件去背景使用的 RMBG 顶层 Python 依赖。
-- `requirements-rmbg.lock`：跨 macOS/Windows 的完整 hashed 依赖锁，安装时配合 `--require-hashes` 验证供应链。
+- `requirements-pixels.txt`：原图合成、坐标映射和 PNG/PSD 验证的顶层 Python 依赖。
+- `requirements-pixels.lock`：跨 macOS/Windows 的完整 hashed 依赖锁，安装时配合 `--require-hashes` 验证供应链。
 
 安装后的运行时输出默认写入插件目录的 `runtime/output/`；直接运行开发工作台时写入应用目录的 `output/`。这些用户数据不会包含在新的源码发布候选中。
 
@@ -124,6 +124,6 @@ node --test scripts/install-codex-plugin.test.mjs src/fresh-release-archive.test
 
 ## 许可证与发布
 
-本项目为 source-available 软件，采用根目录 [Imvia Layer Personal & Commercial License](../LICENSE)；本目录的 [LICENSE](LICENSE) 是其字节一致的发布副本。个人非商业使用免费；商业使用必须事先取得付费书面授权（prior written paid authorization）。第三方组件、模型和素材仍受其各自许可证约束；特别是 BRIA RMBG 2.0 的 third-party license 不会被本项目的商业授权覆盖或自动授予。
+本项目为 source-available 软件，采用根目录 [Imvia Layer Personal & Commercial License](../LICENSE)；本目录的 [LICENSE](LICENSE) 是其字节一致的发布副本。个人非商业使用免费；商业使用必须事先取得付费书面授权（prior written paid authorization）。第三方组件、模型和素材仍受其各自许可证约束；当前 V2 不再安装或调用 BRIA。历史版本自行下载的 BRIA RMBG 2.0 仍受原 third-party license 约束。
 
 商业授权请通过 [青木](https://www.xiaohongshu.com/user/profile/5cdb80ac000000001601466b) 联系。发布操作见 [GitHub 发布说明](docs/GITHUB_RELEASE.md)，作者与第三方归属见根目录 [NOTICE.md](../NOTICE.md)。

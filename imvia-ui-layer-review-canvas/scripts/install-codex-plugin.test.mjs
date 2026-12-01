@@ -24,7 +24,7 @@ async function copyRepositoryWithInstalledDependencies(destination) {
   await Promise.all([
     ...['src', 'scripts', 'public', 'plugin-template', 'node_modules'].map((name) =>
       cp(path.join(root, name), path.join(destination, name), { recursive: true })),
-    ...['package.json', 'package-lock.json', 'requirements-rmbg.txt', 'requirements-rmbg.lock', 'LICENSE', 'vite.config.js', 'index.html', 'codex-thread-bridge.mjs', 'layer-review-mcp-server.mjs'].map((name) =>
+    ...['package.json', 'package-lock.json', 'requirements-pixels.txt', 'requirements-pixels.lock', 'LICENSE', 'vite.config.js', 'index.html', 'codex-thread-bridge.mjs', 'layer-review-mcp-server.mjs'].map((name) =>
       cp(path.join(root, name), path.join(destination, name))),
   ]);
 }
@@ -84,7 +84,7 @@ test('installer stages a self-contained poster and V2 runtime that runs without 
     'scripts/finalize-v2-candidate.mjs',
     'scripts/export-v2-psd.mjs',
     'src/v2/psd-codec.mjs',
-    'requirements-rmbg.lock',
+    'requirements-pixels.lock',
     'node_modules/ag-psd',
     'node_modules/fflate',
   ]) await stat(path.join(runtimeRoot, relativePath));

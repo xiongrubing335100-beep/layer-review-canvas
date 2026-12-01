@@ -193,3 +193,14 @@ test('first-time PSD export keeps its admission budget through worker encoding a
   assert.equal((await store.readPsd(document.documentId, record.exportId)).record.status, 'complete');
   assert.equal(samples, 1);
 });
+
+test('export CLI can produce two files in the same directory and cleans decode staging', async t => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'imvia-export-repeat-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const bytes=tinyPng(),pngPath=path.join(root,'input.png');
+  await writeFile(pngPath,bytes);
+  const snapshotPath=path.join(root,'snapshot.json');
+  await writeFile(snapshotPath,JSON.stringify({schemaVersion:1,exportId:'test',documentId:'test',documentRevision:1,background:'transparent',outputRoot:root,width:1,height:1,layers:[{name:'test',blendMode:'normal',pngPath,sha256:createHash('sha256').update(bytes).digest('hex'),width:1,height:1,placement:{x:0,y:0}}]}));
+  for(const name of ['first','second']) await runCommand(process.execPath,[path.resolve('scripts/export-v2-psd.mjs'),'--snapshot',snapshotPath,'--output',path.join(root,`${name}.psd`),'--available-memory',String(8*1024**3)],{cwd:process.cwd()});
+  assert.equal((await readdir(root)).some(name=>name.startsWith('.psd-export-')),false);
+});

@@ -96,7 +96,20 @@ function testApi(root) {
   const bridgeStore = createBridgeRequestStore({ root: path.join(root, 'bridge-requests') });
   let api;
   const batchStore = createBatchStore({ root, getDocument: id => api.getDocument(id),
-    readConfirmation: id => bridgeStore.read(id), prepareItem: prepareV2Item });
+    readConfirmation: id => bridgeStore.read(id), prepareItem: async args => {
+      const manifest = await prepareV2Item(args);
+      // Replay historical provider pixels to protect archived PNG/PSD support.
+      // New routing is covered separately by execution-adapter + native tests;
+      // no BRIA inference occurs in this known-truth compatibility matrix.
+      const provider = fixtures.find(f => f.category === args.snapshot.processingCategory).provider;
+      if (args.snapshot.strategy.removeBackground) {
+        Object.assign(manifest, { route:'extract_mask', maskProvider:provider,
+          maximumImagegenCalls:0, rawCoordinateSpace:provider === 'imagegen_matte' ? 'reference_canvas' : 'selected_region' });
+        delete manifest.nativeRgbaRequirements; delete manifest.scopedRepairRequirements;
+        await writeFile(path.join(path.dirname(manifest.selectedCropPath),'manifest.json'),JSON.stringify(manifest));
+      }
+      return manifest;
+    } });
   api = createWorkbenchV2Api({ root: path.join(root, 'documents'), bridgeStore, batchStore,
     exportStore: createExportStore({ root, availableMemory: MEMORY }) });
   return { api, bridgeStore };
@@ -184,7 +197,7 @@ async function deliverAndRead(api, batch, claim, candidate, fixture) {
 }
 
 for (const mode of ['poster', 'h5']) {
-  test(`${mode}: six known-truth providers pass Python finalization, automatic delivery and lossless PSD layers`, async t => {
+  test(`${mode}: six archived known-truth providers pass Python finalization, automatic delivery and lossless PSD layers`, async t => {
     const root = await mkdtemp(path.join(os.tmpdir(), `imvia-v2-delivery-${mode}-`));
     t.after(() => rm(root, { recursive: true, force: true }));
     const { api, bridgeStore } = testApi(root);

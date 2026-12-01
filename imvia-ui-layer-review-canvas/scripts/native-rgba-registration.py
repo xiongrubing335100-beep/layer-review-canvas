@@ -49,6 +49,11 @@ def estimate_alignment(reference, raw, source_crop=None, mapping=None, *, defer_
                 accepted.append((matrix, audit))
             except ValueError as error:
                 errors.append(error)
+    if not accepted and source_crop is not None and mapping is not None:
+        try:
+            return estimate_fixed_canvas_alignment(source_crop, raw, mapping)
+        except ValueError:
+            pass
     if not accepted:
         # A single similarity cannot represent independently shifted regions.
         # Fit only reciprocal, locally consistent source correspondences, then
@@ -68,6 +73,26 @@ def estimate_alignment(reference, raw, source_crop=None, mapping=None, *, defer_
                                                     defer_contour=defer_component_contour)
         raise errors[-1]
     return max(accepted, key=lambda result: (result[1]['inliers'], -result[1]['p95Error']))
+
+
+def estimate_fixed_canvas_alignment(source_crop, raw, mapping):
+    """Keep the prepared coordinates when native-source contour evidence passes.
+
+    Removing text intentionally destroys feature correspondences. Do not invent
+    a deformation when the unchanged reference coordinates already satisfy the
+    same source contour acceptance thresholds as sparse/component registration.
+    """
+    matrix = np.array([[1.,0.,0.],[0.,1.,0.]])
+    alpha = np.asarray(sample_aligned(raw, matrix, mapping, source_crop.size))[...,3]
+    spec = importlib.util.spec_from_file_location('fixed_canvas_evidence',
+        Path(__file__).with_name('source-guided-matte.py'))
+    evidence = importlib.util.module_from_spec(spec); spec.loader.exec_module(evidence)
+    contour, _ = evidence.source_contour_evidence(np.asarray(source_crop.convert('RGB')),
+        alpha >= 128, np.zeros(alpha.shape, bool), material=True, alpha=alpha)
+    if contour['boundaryMatchRatio'] < .9 or contour['longestUnsupportedRun'] > 12:
+        raise ValueError('NATIVE_FIXED_CANVAS_CONTOUR')
+    return matrix, {'status':'passed','method':'source_verified_fixed_canvas',
+                    'matrix':matrix.tolist(),'sourceContour':contour,'transparentRgbIgnored':True}
 
 
 def estimate_component_alignment(reference, raw, source_crop, mapping, *, defer_contour=False,
