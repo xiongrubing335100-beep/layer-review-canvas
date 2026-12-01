@@ -7,6 +7,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import * as nodeRuntime from '../scripts/node-runtime.mjs';
 import * as pythonRuntime from '../scripts/python-runtime.mjs';
 import { removeRuntimeTestTree } from './fixtures/runtime-test-cleanup.mjs';
@@ -311,9 +313,20 @@ test('standalone plugin install records durable Python and Node runtimes when pa
   assert.match(verificationResult.stdout, /managed runtime verified/);
 
   const marker = JSON.parse(await readFile(path.join(pluginRoot, '.python-runtime', '.imvia-layer-runtime.json'), 'utf8'));
+  const runtimeFingerprint = JSON.parse(run(runtime.python.command, ['-c', `
+import json
+import platform
+import sys
+print(json.dumps({
+    "pythonVersion": f"{sys.version_info.major}.{sys.version_info.minor}",
+    "pythonCacheTag": sys.implementation.cache_tag,
+    "platform": sys.platform,
+    "architecture": platform.machine(),
+}))
+`]).stdout.trim());
   assert.match(marker.lockSha256, /^[a-f0-9]{64}$/);
-  assert.equal(marker.pythonVersion, '3.12');
-  assert.equal(marker.pythonCacheTag, 'cpython-312');
+  assert.equal(marker.pythonVersion, runtimeFingerprint.pythonVersion);
+  assert.equal(marker.pythonCacheTag, cachePythonEnvironment.FAKE_PYTHON_CACHE_TAG);
   assert.equal(marker.platform, process.platform);
   assert.equal(marker.architecture, process.arch);
   assert.equal(marker.installPolicy, 'wheel-only-require-hashes-v1');
@@ -328,7 +341,11 @@ test('standalone plugin install records durable Python and Node runtimes when pa
 
   await rm(expectedPython);
   const replacementPythonEnvironment = await writeFakePython(replacementPython);
-  const bootstrapResult = run(expectedNode, [path.join(pluginRoot, 'scripts', 'start-mcp.mjs')], {
+  const bootstrapTransport = new StdioClientTransport({
+    command: expectedNode,
+    args: [path.join(pluginRoot, 'scripts', 'start-mcp.mjs')],
+    cwd: root,
+    stderr: 'pipe',
     env: {
       ...process.env,
       ...replacementPythonEnvironment,
@@ -337,11 +354,22 @@ test('standalone plugin install records durable Python and Node runtimes when pa
       PYTHON: replacementPython,
       FAKE_PYTHON_LOG: logPath,
     },
-    timeout: 20_000,
   });
-  assert.equal(bootstrapResult.status, 0, bootstrapResult.stderr || bootstrapResult.stdout);
-  assert.equal(bootstrapResult.stdout, '');
-  assert.match(bootstrapResult.stderr, /Imvia Layer 插件已安装/);
+  let bootstrapDiagnostics = '';
+  bootstrapTransport.stderr.on('data', chunk => { bootstrapDiagnostics += chunk; });
+  const bootstrapClient = new Client({ name: 'runtime-repair-verification', version: '1.0.0' });
+  try {
+    // Repair republishes the runtime before starting MCP. Wait for protocol
+    // readiness rather than treating a silent exit or a 20s process wait as success.
+    await bootstrapClient.connect(bootstrapTransport, { timeout: 120_000 });
+    const registered = await bootstrapClient.listTools();
+    assert.ok(registered.tools.some(tool => tool.name === 'open_workbench_v2'));
+  } catch (error) {
+    throw new Error(`${error.message}\nRuntime repair diagnostics:\n${bootstrapDiagnostics}`, { cause: error });
+  } finally {
+    await bootstrapClient.close();
+  }
+  assert.match(bootstrapDiagnostics, /Imvia Layer 插件已安装/);
   await access(expectedPython);
 });
 

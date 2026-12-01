@@ -306,7 +306,7 @@ test('pixel generation, composition, and direct-download paths contain no author
 });
 
 test('public docs expose the final install path and author license', () => {
-  assert.match(rootReadme, /git clone (?:--branch [^ ]+ )?https:\/\/github\.com\/xiongrubing335100-beep\/layer-review-canvas\.git/);
+  assert.match(rootReadme, /git clone https:\/\/github\.com\/xiongrubing335100-beep\/layer-review-canvas\.git/);
   assert.match(rootReadme, /cd layer-review-canvas\/imvia-ui-layer-review-canvas/);
   assert.match(rootReadme, /npm run setup/);
   assert.match(rootReadme, /个人非商业使用免费/);
@@ -352,8 +352,9 @@ test('public install and release docs state the exact Node range and self-contai
   assert.doesNotMatch(appReadme, /Node\.js 20\+/);
 });
 
-test('the release guide renames the repository only after the release PR merges', () => {
-  assert.match(releaseGuide, /合并发布 PR 后[\s\S]*仓库名称切换为 `imvia-layer-review-canvas`/);
+test('the release guide preserves the canonical repository address after merging', () => {
+  assert.match(releaseGuide, /合并发布 PR 后[\s\S]*保留仓库名称 `layer-review-canvas`/);
+  assert.doesNotMatch(releaseGuide, /仓库名称切换为|仓库改名后/);
   assert.doesNotMatch(releaseGuide, /创建或重命名为空仓库/);
 });
 
